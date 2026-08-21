@@ -1,0 +1,260 @@
+"""ORM 모델 = 확정 DB 스키마 (STEP 4).
+
+유니크 키: (source, case_number, item_number) — 동일 사건/물건 중복 저장 방지.
+가격은 원 단위 정수(BigInteger), 면적은 ㎡(Numeric).
+출처(source)/검증상태(verification_status)를 데이터에 항상 라벨링한다.
+"""
+from __future__ import annotations
+
+from datetime import datetime, date
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    JSON,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .database import Base
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    hashed_password: Mapped[str] = mapped_column(String(255))
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class AuctionCase(Base):
+    __tablename__ = "auction_cases"
+    __table_args__ = (
+        UniqueConstraint("source", "case_number", "item_number", name="uq_case_item"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    # 출처/검증 라벨 — 데이터 신뢰도의 근거
+    source: Mapped[str] = mapped_column(String(32), default="SAMPLE", index=True)
+    source_url: Mapped[str | None] = mapped_column(String(512))
+    verification_status: Mapped[str] = mapped_column(String(32), default="확인 필요")
+
+    # 기본정보
+    case_number: Mapped[str] = mapped_column(String(64), index=True)   # 예: 2026타경12345
+    court_name: Mapped[str | None] = mapped_column(String(64), index=True)
+    department: Mapped[str | None] = mapped_column(String(64))          # 담당계
+    item_number: Mapped[str] = mapped_column(String(16), default="1")   # 물건번호
+    property_type: Mapped[str | None] = mapped_column(String(32), index=True)  # 물건종류
+
+    # 주소
+    address: Mapped[str | None] = mapped_column(String(512), index=True)
+    sido: Mapped[str | None] = mapped_column(String(32), index=True)    # 시/도
+    sigungu: Mapped[str | None] = mapped_column(String(64), index=True) # 시/군/구
+    eupmyeondong: Mapped[str | None] = mapped_column(String(64), index=True)
+    road_address: Mapped[str | None] = mapped_column(String(512))
+    jibun: Mapped[str | None] = mapped_column(String(128))
+
+    # 가격 (원 단위)
+    appraisal_price: Mapped[int | None] = mapped_column(BigInteger)     # 감정평가액
+    minimum_bid_price: Mapped[int | None] = mapped_column(BigInteger)   # 최저매각가격
+
+    # 일정/상태
+    bid_date: Mapped[date | None] = mapped_column(Date, index=True)     # 매각기일
+    bid_time: Mapped[str | None] = mapped_column(String(16))
+    bid_location: Mapped[str | None] = mapped_column(String(128))       # 입찰장소
+    failed_bid_count: Mapped[int] = mapped_column(Integer, default=0)   # 유찰횟수
+    status: Mapped[str | None] = mapped_column(String(32), index=True)  # 진행상태
+    special_conditions: Mapped[list | None] = mapped_column(JSON)       # 특별매각조건/특이사항
+
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now()
+    )
+
+    property_: Mapped["Property"] = relationship(
+        back_populates="case", uselist=False, cascade="all, delete-orphan"
+    )
+    tenants: Mapped[list["Tenant"]] = relationship(
+        back_populates="case", cascade="all, delete-orphan"
+    )
+    documents: Mapped[list["Document"]] = relationship(
+        back_populates="case", cascade="all, delete-orphan"
+    )
+    analysis: Mapped["Analysis"] = relationship(
+        back_populates="case", uselist=False, cascade="all, delete-orphan"
+    )
+    changes: Mapped[list["CaseChangeHistory"]] = relationship(
+        back_populates="case", cascade="all, delete-orphan"
+    )
+
+    @property
+    def discount_rate(self) -> float | None:
+        """할인율(%) = 최저매각가격 / 감정가 × 100. 없으면 None."""
+        if self.appraisal_price and self.minimum_bid_price:
+            return round(self.minimum_bid_price / self.appraisal_price * 100, 1)
+        return None
+
+
+class Property(Base):
+    __tablename__ = "properties"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    auction_case_id: Mapped[int] = mapped_column(
+        ForeignKey("auction_cases.id", ondelete="CASCADE"), unique=True
+    )
+    land_area: Mapped[float | None] = mapped_column(Numeric(12, 2))       # 토지면적 ㎡
+    building_area: Mapped[float | None] = mapped_column(Numeric(12, 2))   # 건물면적 ㎡
+    exclusive_area: Mapped[float | None] = mapped_column(Numeric(12, 2))  # 전용면적 ㎡
+    floor: Mapped[str | None] = mapped_column(String(16))                 # 해당층
+    total_floor: Mapped[str | None] = mapped_column(String(16))           # 총층수
+    structure: Mapped[str | None] = mapped_column(String(64))             # 구조
+    approval_date: Mapped[date | None] = mapped_column(Date)              # 사용승인일
+    parking: Mapped[str | None] = mapped_column(String(64))
+    usage: Mapped[str | None] = mapped_column(String(64))                 # 용도
+    direction: Mapped[str | None] = mapped_column(String(16))             # 방향
+
+    case: Mapped[AuctionCase] = relationship(back_populates="property_")
+
+
+class Tenant(Base):
+    __tablename__ = "tenants"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    auction_case_id: Mapped[int] = mapped_column(
+        ForeignKey("auction_cases.id", ondelete="CASCADE"), index=True
+    )
+    tenant_name: Mapped[str | None] = mapped_column(String(64))   # 개인정보 최소화 → 마스킹 저장
+    lease_date: Mapped[date | None] = mapped_column(Date)
+    deposit: Mapped[int | None] = mapped_column(BigInteger)       # 보증금
+    monthly_rent: Mapped[int | None] = mapped_column(BigInteger)
+    fixed_date: Mapped[date | None] = mapped_column(Date)         # 확정일자
+    move_in_date: Mapped[date | None] = mapped_column(Date)       # 전입일
+    priority_right: Mapped[str | None] = mapped_column(String(32))     # 대항력 (확인필요 가능)
+    distribution_right: Mapped[str | None] = mapped_column(String(32)) # 우선변제권
+    source: Mapped[str | None] = mapped_column(String(64))
+    verification_status: Mapped[str] = mapped_column(String(32), default="확인 필요")
+
+    case: Mapped[AuctionCase] = relationship(back_populates="tenants")
+
+
+class Document(Base):
+    __tablename__ = "documents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    auction_case_id: Mapped[int] = mapped_column(
+        ForeignKey("auction_cases.id", ondelete="CASCADE"), index=True
+    )
+    document_type: Mapped[str] = mapped_column(String(32))  # 매각물건명세서/현황조사서/감정평가서 ...
+    document_url: Mapped[str | None] = mapped_column(String(512))
+    document_hash: Mapped[str | None] = mapped_column(String(64))
+    extracted_text: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    case: Mapped[AuctionCase] = relationship(back_populates="documents")
+
+
+class Analysis(Base):
+    __tablename__ = "analysis"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    auction_case_id: Mapped[int] = mapped_column(
+        ForeignKey("auction_cases.id", ondelete="CASCADE"), unique=True
+    )
+    estimated_market_price: Mapped[int | None] = mapped_column(BigInteger)
+    estimated_acquisition_cost: Mapped[int | None] = mapped_column(BigInteger)
+    estimated_tax: Mapped[int | None] = mapped_column(BigInteger)
+    estimated_repair_cost: Mapped[int | None] = mapped_column(BigInteger)
+    estimated_total_cost: Mapped[int | None] = mapped_column(BigInteger)
+    estimated_sale_price: Mapped[int | None] = mapped_column(BigInteger)
+    estimated_profit: Mapped[int | None] = mapped_column(BigInteger)
+    estimated_roi: Mapped[float | None] = mapped_column(Numeric(6, 2))
+    risk_score: Mapped[int | None] = mapped_column(Integer)         # 0~15 (위험 반영, 낮을수록 위험)
+    investment_score: Mapped[int | None] = mapped_column(Integer)   # 0~100
+    analysis_status: Mapped[str] = mapped_column(String(32), default="예상치")
+    # 근거/계산식 표시용 (요구사항: 모든 분석에 근거 표시)
+    breakdown: Mapped[dict | None] = mapped_column(JSON)
+    analyzed_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    case: Mapped[AuctionCase] = relationship(back_populates="analysis")
+
+
+class CaseChangeHistory(Base):
+    """최저가/기일/상태/유찰/매각결과 변경 이력 (STEP 19)."""
+
+    __tablename__ = "case_change_history"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    auction_case_id: Mapped[int] = mapped_column(
+        ForeignKey("auction_cases.id", ondelete="CASCADE"), index=True
+    )
+    field: Mapped[str] = mapped_column(String(64))   # minimum_bid_price / bid_date / status ...
+    old_value: Mapped[str | None] = mapped_column(String(256))
+    new_value: Mapped[str | None] = mapped_column(String(256))
+    changed_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    case: Mapped[AuctionCase] = relationship(back_populates="changes")
+
+
+class Watchlist(Base):
+    __tablename__ = "watchlist"
+    __table_args__ = (UniqueConstraint("user_id", "auction_case_id", name="uq_user_case"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, index=True)
+    auction_case_id: Mapped[int] = mapped_column(
+        ForeignKey("auction_cases.id", ondelete="CASCADE"), index=True
+    )
+    memo: Mapped[str | None] = mapped_column(Text)
+    alert_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class CollectionLog(Base):
+    """수집 실행 로그 (STEP 20 관리자 페이지)."""
+
+    __tablename__ = "collection_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    collector: Mapped[str] = mapped_column(String(32))
+    started_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime)
+    fetched_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_count: Mapped[int] = mapped_column(Integer, default=0)
+    updated_count: Mapped[int] = mapped_column(Integer, default=0)
+    changed_count: Mapped[int] = mapped_column(Integer, default=0)
+    error_count: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(16), default="running")  # running/success/failed
+    message: Mapped[str | None] = mapped_column(Text)
+
+
+class RecommendationProfile(Base):
+    """사용자 투자조건 (STEP 11 자동추천)."""
+
+    __tablename__ = "recommendation_profiles"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, unique=True, index=True)
+    sido: Mapped[str | None] = mapped_column(String(32))
+    sigungu: Mapped[str | None] = mapped_column(String(64))
+    property_types: Mapped[list | None] = mapped_column(JSON)
+    max_investment: Mapped[int | None] = mapped_column(BigInteger)
+    min_discount_rate: Mapped[float | None] = mapped_column(Numeric(5, 2))  # 최소 할인율(감정가-최저가)
+    min_roi: Mapped[float | None] = mapped_column(Numeric(6, 2))
+    min_failed_bids: Mapped[int | None] = mapped_column(Integer)
+    min_exclusive_area: Mapped[float | None] = mapped_column(Numeric(12, 2))
+    max_exclusive_area: Mapped[float | None] = mapped_column(Numeric(12, 2))
+    alert_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
