@@ -39,8 +39,9 @@ class User(Base):
 
 class AuctionCase(Base):
     __tablename__ = "auction_cases"
+    # 물건 식별자: 법원 + 사건번호 + 물건번호 (Provider 변경돼도 동일물건 중복 방지)
     __table_args__ = (
-        UniqueConstraint("source", "case_number", "item_number", name="uq_case_item"),
+        UniqueConstraint("court_name", "case_number", "item_number", name="uq_court_case_item"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -56,6 +57,7 @@ class AuctionCase(Base):
     department: Mapped[str | None] = mapped_column(String(64))          # 담당계
     item_number: Mapped[str] = mapped_column(String(16), default="1")   # 물건번호
     property_type: Mapped[str | None] = mapped_column(String(32), index=True)  # 물건종류
+    property_name: Mapped[str | None] = mapped_column(String(256))      # 물건명
 
     # 주소
     address: Mapped[str | None] = mapped_column(String(512), index=True)
@@ -64,19 +66,28 @@ class AuctionCase(Base):
     eupmyeondong: Mapped[str | None] = mapped_column(String(64), index=True)
     road_address: Mapped[str | None] = mapped_column(String(512))
     jibun: Mapped[str | None] = mapped_column(String(128))
+    # 지오코딩 결과(지도/실거래가 확장용). 공식데이터에 없으면 None 유지.
+    latitude: Mapped[float | None] = mapped_column(Numeric(10, 7))
+    longitude: Mapped[float | None] = mapped_column(Numeric(10, 7))
 
     # 가격 (원 단위)
     appraisal_price: Mapped[int | None] = mapped_column(BigInteger)     # 감정평가액
     minimum_bid_price: Mapped[int | None] = mapped_column(BigInteger)   # 최저매각가격
+    bid_deposit: Mapped[int | None] = mapped_column(BigInteger)         # 입찰보증금
 
     # 일정/상태
     bid_date: Mapped[date | None] = mapped_column(Date, index=True)     # 매각기일
     bid_time: Mapped[str | None] = mapped_column(String(16))
     bid_location: Mapped[str | None] = mapped_column(String(128))       # 입찰장소
+    distribution_demand_deadline: Mapped[date | None] = mapped_column(Date)  # 배당요구종기
     failed_bid_count: Mapped[int] = mapped_column(Integer, default=0)   # 유찰횟수
-    status: Mapped[str | None] = mapped_column(String(32), index=True)  # 진행상태
+    status: Mapped[str | None] = mapped_column(String(32), index=True)  # 진행상태(경매상태)
+    sale_status: Mapped[str | None] = mapped_column(String(32))         # 매각상태
     special_conditions: Mapped[list | None] = mapped_column(JSON)       # 특별매각조건/특이사항
 
+    # 출처/버전 메타
+    data_version: Mapped[str | None] = mapped_column(String(32))
+    collected_at: Mapped[datetime | None] = mapped_column(DateTime)     # Provider가 수집한 시각
     first_seen_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     last_seen_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
@@ -229,16 +240,25 @@ class CollectionLog(Base):
     __tablename__ = "collection_logs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    collector: Mapped[str] = mapped_column(String(32))
-    started_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
-    finished_at: Mapped[datetime | None] = mapped_column(DateTime)
-    fetched_count: Mapped[int] = mapped_column(Integer, default=0)
+    provider: Mapped[str] = mapped_column(String(32), default="mock")  # 활성 Provider
+    collector: Mapped[str] = mapped_column(String(32))                 # (하위호환) provider와 동일값
+    started_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())  # requestTime
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime)     # responseTime
+    fetched_count: Mapped[int] = mapped_column(Integer, default=0)     # itemCount
     created_count: Mapped[int] = mapped_column(Integer, default=0)
     updated_count: Mapped[int] = mapped_column(Integer, default=0)
     changed_count: Mapped[int] = mapped_column(Integer, default=0)
     error_count: Mapped[int] = mapped_column(Integer, default=0)
+    success: Mapped[bool] = mapped_column(Boolean, default=False)
+    error_code: Mapped[str | None] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(16), default="running")  # running/success/failed
-    message: Mapped[str | None] = mapped_column(Text)
+    message: Mapped[str | None] = mapped_column(Text)                   # errorMessage
+
+    @property
+    def duration_ms(self) -> int | None:
+        if self.finished_at and self.started_at:
+            return int((self.finished_at - self.started_at).total_seconds() * 1000)
+        return None
 
 
 class RecommendationProfile(Base):

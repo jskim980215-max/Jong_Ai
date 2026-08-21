@@ -9,20 +9,33 @@ from ..config import get_settings
 from ..database import get_db
 from ..ingest import run_collection
 from ..models import AuctionCase, CaseChangeHistory, CollectionLog, User
+from ..providers import available_providers
 from ..security import require_admin
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 settings = get_settings()
 
 
+@router.get("/providers")
+def providers(_: User = Depends(require_admin)):
+    """등록된 Provider 목록 + 현재 활성 Provider."""
+    return {"active": settings.effective_provider, "available": available_providers()}
+
+
 @router.post("/collect")
-def trigger_collect(collector: str | None = None, db: Session = Depends(get_db), _: User = Depends(require_admin)):
-    log = run_collection(db, collector or settings.default_collector)
+def trigger_collect(
+    provider: str | None = None,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    """수집 실행. provider 미지정 시 활성 Provider(AUCTION_DATA_PROVIDER) 사용."""
+    log = run_collection(db, provider)
     return {
-        "collector": log.collector, "status": log.status,
-        "fetched": log.fetched_count, "created": log.created_count,
-        "updated": log.updated_count, "changed": log.changed_count,
-        "errors": log.error_count, "message": log.message,
+        "provider": log.provider, "status": log.status, "success": log.success,
+        "error_code": log.error_code, "item_count": log.fetched_count,
+        "created": log.created_count, "updated": log.updated_count,
+        "changed": log.changed_count, "errors": log.error_count,
+        "duration_ms": log.duration_ms, "message": log.message,
     }
 
 
@@ -32,14 +45,18 @@ def status(db: Session = Depends(get_db), _: User = Depends(require_admin)):
     total = db.scalar(select(func.count()).select_from(AuctionCase))
     return {
         "total_cases": total,
+        "active_provider": settings.effective_provider,
         "last_collection": {
-            "collector": last.collector if last else None,
+            "provider": last.provider if last else None,
             "status": last.status if last else None,
+            "success": last.success if last else None,
+            "error_code": last.error_code if last else None,
             "finished_at": last.finished_at.isoformat() if last and last.finished_at else None,
-            "fetched": last.fetched_count if last else 0,
+            "item_count": last.fetched_count if last else 0,
             "created": last.created_count if last else 0,
             "changed": last.changed_count if last else 0,
             "errors": last.error_count if last else 0,
+            "duration_ms": last.duration_ms if last else None,
         } if last else None,
     }
 
@@ -48,12 +65,14 @@ def status(db: Session = Depends(get_db), _: User = Depends(require_admin)):
 def logs(limit: int = 50, db: Session = Depends(get_db), _: User = Depends(require_admin)):
     rows = db.scalars(select(CollectionLog).order_by(CollectionLog.id.desc()).limit(limit)).all()
     return [{
-        "id": r.id, "collector": r.collector, "status": r.status,
-        "started_at": r.started_at.isoformat() if r.started_at else None,
-        "finished_at": r.finished_at.isoformat() if r.finished_at else None,
-        "fetched": r.fetched_count, "created": r.created_count,
+        "id": r.id, "provider": r.provider, "status": r.status, "success": r.success,
+        "error_code": r.error_code,
+        "request_time": r.started_at.isoformat() if r.started_at else None,
+        "response_time": r.finished_at.isoformat() if r.finished_at else None,
+        "duration_ms": r.duration_ms,
+        "item_count": r.fetched_count, "created": r.created_count,
         "updated": r.updated_count, "changed": r.changed_count, "errors": r.error_count,
-        "message": r.message,
+        "error_message": r.message,
     } for r in rows]
 
 

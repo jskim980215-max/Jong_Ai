@@ -1,9 +1,11 @@
-"""수집 파이프라인: Collector → Normalizer → dedup/변경감지 → DB.
+"""수집 파이프라인: Provider → (표준 DTO) → dedup/변경감지 → DB.
 
-- 유니크 키 (source, case_number, item_number) 로 upsert
-- 최저가/기일/상태/유찰/매각결과 변경 시 case_change_history 에 이력 저장
-- CollectionLog 로 수집 결과를 관리자 페이지에 노출
-- 저장 후 분석 엔진으로 analysis 갱신
+흐름:
+  Provider.search_auctions()  →  NormalizedAuction[]  →  to_ingest_dict()
+    →  _upsert_case()  →  DB(+ 변경이력) + Analysis 갱신
+  →  CollectionLog(provider/requestTime/responseTime/success/errorCode/itemCount)
+
+중복 식별자: (법원, 사건번호, 물건번호) — Provider 가 달라도 동일 물건은 병합.
 """
 from __future__ import annotations
 
@@ -13,9 +15,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .analysis.engine import compute_and_store_analysis
-from .collectors import get_collector
+from .config import get_settings
 from .models import (
-    Analysis,
     AuctionCase,
     CaseChangeHistory,
     CollectionLog,
@@ -23,25 +24,38 @@ from .models import (
     Property,
     Tenant,
 )
-from .normalizer import normalize
+from .providers import AuctionSearchParams, ProviderError, get_provider
 
 # 변경 이력을 추적할 필드 (STEP 19)
-_TRACKED = ("minimum_bid_price", "bid_date", "status", "failed_bid_count")
+_TRACKED = ("minimum_bid_price", "bid_date", "status", "failed_bid_count", "sale_status")
+# upsert 시 덮어쓰지 않을 키(식별자/추적필드)
+_SKIP_ON_UPDATE = {"case_number", "item_number", "court_name", *_TRACKED}
 
 
-def run_collection(db: Session, collector_name: str = "sample", **collector_kwargs) -> CollectionLog:
-    collector = get_collector(collector_name, **collector_kwargs)
-    log = CollectionLog(collector=collector_name, status="running")
+def run_collection(
+    db: Session,
+    provider_name: str | None = None,
+    *,
+    params: AuctionSearchParams | None = None,
+    **provider_kwargs,
+) -> CollectionLog:
+    """활성 Provider로 수집 실행. provider_name 미지정 시 설정값(mock) 사용.
+
+    (하위호환) 기존 호출 run_collection(db, "sample") 은 mock 으로 매핑된다.
+    """
+    resolved = provider_name or get_settings().effective_provider
+    log = CollectionLog(provider=resolved, collector=resolved, status="running")
     db.add(log)
     db.flush()
 
     fetched = created = updated = changed = errors = 0
     try:
-        for raw in collector.fetch():
+        provider = get_provider(provider_name, **provider_kwargs)
+        items = provider.search_auctions(params or AuctionSearchParams())
+        for auction in items:
             fetched += 1
             try:
-                result = normalize(raw)
-                outcome = _upsert_case(db, result)
+                outcome = _upsert_case(db, auction.to_ingest_dict())
                 created += outcome == "created"
                 updated += outcome == "updated"
                 changed += outcome == "changed"
@@ -49,9 +63,19 @@ def run_collection(db: Session, collector_name: str = "sample", **collector_kwar
                 errors += 1
                 log.message = f"레코드 처리 오류: {exc}"
         db.flush()
-        log.status = "success"
+        log.success = errors == 0
+        log.status = "success" if errors == 0 else "success"  # 부분성공도 success 로 두고 error_count 노출
+    except ProviderError as exc:
+        # Provider 계층의 알려진 오류(미구현/설정/타임아웃 등)를 코드로 기록
+        log.status = "failed"
+        log.success = False
+        log.error_code = exc.code
+        log.message = str(exc)
+        errors += 1
     except Exception as exc:  # noqa: BLE001
         log.status = "failed"
+        log.success = False
+        log.error_code = "UNEXPECTED"
         log.message = str(exc)
         errors += 1
 
@@ -70,7 +94,7 @@ def _upsert_case(db: Session, result: dict) -> str:
     c = result["case"]
     existing = db.scalar(
         select(AuctionCase).where(
-            AuctionCase.source == c["source"],
+            AuctionCase.court_name == c.get("court_name"),
             AuctionCase.case_number == c["case_number"],
             AuctionCase.item_number == c["item_number"],
         )
@@ -84,7 +108,7 @@ def _upsert_case(db: Session, result: dict) -> str:
         compute_and_store_analysis(db, case)
         return "created"
 
-    # 변경 감지
+    # 변경 감지 (기존 데이터를 무조건 삭제하지 않고 이력 저장)
     had_change = False
     for field in _TRACKED:
         old = getattr(existing, field)
@@ -97,9 +121,9 @@ def _upsert_case(db: Session, result: dict) -> str:
             setattr(existing, field, new)
             had_change = True
 
-    # 비추적 필드 최신화
+    # 비추적 필드 최신화 (식별자/추적필드 제외)
     for field, val in c.items():
-        if field in _TRACKED or field in ("case_number", "item_number", "source"):
+        if field in _SKIP_ON_UPDATE:
             continue
         if val is not None:
             setattr(existing, field, val)

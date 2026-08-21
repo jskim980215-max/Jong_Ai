@@ -84,10 +84,18 @@ class CaseSummary(BaseModel):
 
 class CaseDetail(CaseSummary):
     department: str | None = None
+    property_name: str | None = None
     road_address: str | None = None
     jibun: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    bid_deposit: int | None = None
     bid_time: str | None = None
     bid_location: str | None = None
+    distribution_demand_deadline: date | None = None
+    sale_status: str | None = None
+    data_version: str | None = None
+    collected_at: datetime | None = None
     source_url: str | None = None
     property_: PropertyOut | None = Field(default=None, alias="property_")
     tenants: list[TenantOut] = []

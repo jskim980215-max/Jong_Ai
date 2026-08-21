@@ -3,7 +3,8 @@
 정의 위치: `backend/app/models.py` (SQLAlchemy). 아래는 요약.
 
 ## 유니크 키 / 중복·변경 감지 (STEP 19)
-- `auction_cases` 유니크 = **(source, case_number, item_number)**
+- `auction_cases` 유니크 = **(court_name, case_number, item_number)**
+  (Provider 가 달라도 동일 물건 병합되도록 source 를 키에서 제외)
 - 재수집 시 upsert → 중복 미생성
 - 추적 필드(`minimum_bid_price`, `bid_date`, `status`, `failed_bid_count`) 변경 시
   `case_change_history`에 (field, old, new, changed_at) 기록
@@ -12,9 +13,11 @@
 
 ### auction_cases (핵심)
 `id, source, source_url, verification_status, case_number, court_name, department,
-item_number, property_type, address, sido, sigungu, eupmyeondong, road_address, jibun,
-appraisal_price, minimum_bid_price, bid_date, bid_time, bid_location, failed_bid_count,
-status, special_conditions(JSON), first_seen_at, last_seen_at, created_at, updated_at`
+item_number, property_type, property_name, address, sido, sigungu, eupmyeondong,
+road_address, jibun, latitude, longitude, appraisal_price, minimum_bid_price, bid_deposit,
+bid_date, bid_time, bid_location, distribution_demand_deadline, failed_bid_count,
+status, sale_status, special_conditions(JSON), data_version, collected_at,
+first_seen_at, last_seen_at, created_at, updated_at`
 - 파생: `discount_rate = minimum_bid_price / appraisal_price × 100`
 
 ### properties (1:1)

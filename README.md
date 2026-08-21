@@ -16,6 +16,16 @@
 - 모든 분석에 **근거(breakdown)**, 모든 가격계산에 **계산식(formula)**, 모든 외부데이터에 **출처·라벨**
 - 크롤링 제한 우회 안 함 · 개인정보 최소수집(임차인명 마스킹)
 
+## 데이터 Provider (어댑터)
+데이터 소스는 **교체 가능한 Provider** 로 분리되어 있다. 앱 코드는 특정 제공처를 모른다.
+환경변수로 선택: `AUCTION_DATA_PROVIDER=mock|court|aggregator|csv` (기본 `mock`).
+- `mock`(구현) 샘플 재사용 · `csv`(구현) · `court`/`aggregator`(골격, 공식 접근·계약 확정 후 구현)
+- 상세: [docs/auction-data-architecture.md](docs/auction-data-architecture.md) ·
+  [docs/data-provider.md](docs/data-provider.md) ·
+  [docs/data-model.md](docs/data-model.md) ·
+  [docs/external-data-sources.md](docs/external-data-sources.md) ·
+  [docs/integration-guide.md](docs/integration-guide.md)
+
 ## 문서
 - 데이터소스 조사: [docs/DATA_SOURCE_RESEARCH.md](docs/DATA_SOURCE_RESEARCH.md) (STEP 1–3)
 - DB 스키마: [docs/SCHEMA.md](docs/SCHEMA.md) (STEP 4)

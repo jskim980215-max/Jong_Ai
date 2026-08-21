@@ -13,8 +13,26 @@ class Settings(BaseSettings):
     database_url: str = ""
     secret_key: str = "change-me-in-production"
     access_token_expire_minutes: int = 1440
-    default_collector: str = "sample"
+    # 활성 데이터 Provider: mock | court | aggregator | csv (기본 mock)
+    auction_data_provider: str = "mock"
+    default_collector: str = "sample"  # (하위호환) 구 collector 이름
     notify_email_from: str = "noreply@example.com"
+
+    # 외부 Provider 설정 (프론트에 노출 금지 · .env 로만 주입)
+    aggregator_base_url: str = ""
+    aggregator_api_key: str = ""
+    court_provider_base_url: str = ""
+    # 외부 HTTP 호출 타임아웃/재시도 (실 Provider 공통 정책)
+    provider_timeout_seconds: float = 10.0
+    provider_max_retries: int = 2
+
+    @property
+    def effective_provider(self) -> str:
+        """구 default_collector='sample' 을 신 provider='mock' 으로 매핑."""
+        name = (self.auction_data_provider or "").strip().lower()
+        if name:
+            return "mock" if name == "sample" else name
+        return "mock" if self.default_collector == "sample" else self.default_collector
 
     @property
     def effective_database_url(self) -> str:

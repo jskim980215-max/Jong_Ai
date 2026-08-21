@@ -31,6 +31,21 @@ def _parse_date(value: Any) -> date | None:
     return None
 
 
+def _parse_datetime(value: Any) -> datetime | None:
+    if value in (None, ""):
+        return None
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, date):
+        return datetime(value.year, value.month, value.day)
+    for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(str(value).strip()[:19], fmt)
+        except ValueError:
+            continue
+    return None
+
+
 def _parse_int(value: Any) -> int | None:
     if value in (None, ""):
         return None
@@ -74,20 +89,28 @@ def normalize(raw: dict[str, Any]) -> dict[str, Any]:
         "department": raw.get("department"),
         "item_number": str(raw.get("item_number", "1")).strip(),
         "property_type": raw.get("property_type"),
+        "property_name": raw.get("property_name"),
         "address": address,
         "sido": sido,
         "sigungu": sigungu,
         "eupmyeondong": raw.get("eupmyeondong"),
         "road_address": raw.get("road_address"),
         "jibun": raw.get("jibun"),
+        "latitude": _to_float(raw.get("latitude")),
+        "longitude": _to_float(raw.get("longitude")),
         "appraisal_price": _parse_int(raw.get("appraisal_price")),
         "minimum_bid_price": _parse_int(raw.get("minimum_bid_price")),
+        "bid_deposit": _parse_int(raw.get("bid_deposit")),
         "bid_date": _parse_date(raw.get("bid_date")),
         "bid_time": raw.get("bid_time"),
         "bid_location": raw.get("bid_location"),
+        "distribution_demand_deadline": _parse_date(raw.get("distribution_demand_deadline")),
         "failed_bid_count": _parse_int(raw.get("failed_bid_count")) or 0,
         "status": raw.get("status"),
+        "sale_status": raw.get("sale_status"),
         "special_conditions": raw.get("special_conditions") or [],
+        "data_version": raw.get("data_version"),
+        "collected_at": _parse_datetime(raw.get("collected_at")),
     }
 
     prop = raw.get("property") or {}

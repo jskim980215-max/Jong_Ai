@@ -31,8 +31,8 @@ def test_collect_store(db):
 
     cases = db.scalars(select(AuctionCase)).all()
     assert len(cases) == 5
-    # 모든 레코드가 SAMPLE 출처로 라벨링되어야 함
-    assert all(c.source == "SAMPLE" for c in cases)
+    # 모든 레코드가 MOCK Provider 출처로 라벨링되어야 함 (실데이터로 오인 방지)
+    assert all(c.source == "MOCK" for c in cases)
     assert all(c.verification_status == "샘플-데모" for c in cases)
 
 
