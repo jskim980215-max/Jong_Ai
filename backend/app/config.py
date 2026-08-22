@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     # 구독한 서비스 경로. 기본=아파트 매매 실거래가(기본버전).
     # 상세버전 구독 시: /RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev
     molit_apt_trade_path: str = "/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade"
+    # 데모용: 실거래 조회 기준월(YYYYMM). 미설정 시 오늘 기준 최근월.
+    # (샘플 물건은 매각기일이 미래라, 실거래가 존재하는 과거월로 시연하기 위함)
+    molit_reference_month: str = ""
     # 외부 HTTP 호출 타임아웃/재시도 (실 Provider 공통 정책)
     provider_timeout_seconds: float = 10.0
     provider_max_retries: int = 2

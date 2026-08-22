@@ -13,6 +13,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <header className="bg-slate-900 text-white px-6 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-4">
             <a href="/" className="font-bold">법원 경매물건 수집·분석</a>
+            <a href="/map" className="text-sm text-slate-300 hover:text-white">지도</a>
             <a href="/report" className="text-sm text-slate-300 hover:text-white">일일 리포트</a>
           </div>
           <span className="text-xs bg-amber-500 text-slate-900 rounded px-2 py-1">

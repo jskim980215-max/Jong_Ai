@@ -1,4 +1,5 @@
 import { getCase, getPriceComparison, getTransactions, won } from "../../lib/api";
+import KakaoMap from "../../components/KakaoMap";
 
 export const dynamic = "force-dynamic";
 
@@ -71,11 +72,16 @@ export default async function CaseDetail({ params }: { params: { id: string } })
 
       <Section title="지도 / 위치">
         {c.latitude != null && c.longitude != null ? (
-          <div className="text-sm">
-            <p>좌표: {c.latitude}, {c.longitude}</p>
-            <div className="mt-2 h-48 rounded bg-slate-100 border flex items-center justify-center text-slate-500">
-              지도 표시 영역 (지도 API 연동 시 Marker 렌더 · 클릭 시 상세 이동)
-            </div>
+          <div className="text-sm space-y-2">
+            <p className="text-slate-500">좌표: {c.latitude}, {c.longitude}</p>
+            <KakaoMap
+              points={[{
+                id: c.id, latitude: c.latitude, longitude: c.longitude,
+                label: `${c.case_number} · ${c.property_name ?? c.property_type ?? ""}`,
+                case_number: c.case_number,
+              }]}
+              height={280}
+            />
           </div>
         ) : (
           <p className="text-sm text-slate-500">

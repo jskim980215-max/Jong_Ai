@@ -18,14 +18,21 @@ export type CaseSummary = {
   investment_score: number | null;
 };
 
+// 서버 컴포넌트에서는 절대 URL 필요(상대경로 fetch 불가). 클라이언트에서는 프록시 상대경로 사용.
+function apiBase(): string {
+  if (typeof window !== "undefined") return "";                 // 브라우저: /api → next rewrite
+  return process.env.API_BASE || "http://localhost:8000";       // 서버: 백엔드 직접 호출
+}
+
 async function api<T>(path: string): Promise<T> {
-  const res = await fetch(`/api${path}`, { cache: "no-store" });
+  const res = await fetch(`${apiBase()}/api${path}`, { cache: "no-store" });
   if (!res.ok) throw new Error(`API ${res.status}`);
   return res.json();
 }
 
 export const searchAuctions = (qs = "") => api<CaseSummary[]>(`/auctions${qs}`);
 export const getCase = (id: number) => api<any>(`/auctions/${id}`);
+export const getMapPoints = () => api<any>(`/auctions/map`);
 export const getTransactions = (id: number) => api<any>(`/auctions/${id}/transactions`);
 export const getPriceComparison = (id: number) => api<any>(`/auctions/${id}/price-comparison`);
 

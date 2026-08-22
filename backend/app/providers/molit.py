@@ -47,6 +47,7 @@ class MolitTransactionProvider(TransactionDataProvider):
         self._api_key = unquote(raw_key) if raw_key and "%" in raw_key else raw_key
         self.base_url = (base_url or s.molit_api_base_url).rstrip("/")
         self._path = s.molit_apt_trade_path
+        self._reference_month = s.molit_reference_month.strip()
         self._timeout = s.provider_timeout_seconds
         self._max_retries = s.provider_max_retries
 
@@ -65,10 +66,27 @@ class MolitTransactionProvider(TransactionDataProvider):
             raise InvalidAuctionDataError("법정동코드(LAWD_CD) 필요", provider=self.name)
 
         results: list[Transaction] = []
-        for ymd in _deal_months(params):
+        for ymd in self._months(params):
             xml = self._request(lawd_cd, ymd)
             results.extend(self._parse(xml))
         return _apply_filters(results, params)
+
+    def _months(self, params: TransactionSearchParams, count: int = 3) -> list[str]:
+        """조회할 계약년월(YYYYMM) 목록. 참조월(데모) > date_to > 오늘 순으로 기준을 잡는다."""
+        from datetime import date as _d
+
+        if self._reference_month and len(self._reference_month) == 6:
+            y, m = int(self._reference_month[:4]), int(self._reference_month[4:])
+        else:
+            end = params.date_to or _d.today()
+            y, m = end.year, end.month
+        ym: list[str] = []
+        for _ in range(count):
+            ym.append(f"{y:04d}{m:02d}")
+            m -= 1
+            if m == 0:
+                m, y = 12, y - 1
+        return ym
 
     # ── HTTP ──
     def _request(self, lawd_cd: str, deal_ymd: str) -> str:
@@ -211,23 +229,6 @@ def _lawd_cd(params: TransactionSearchParams) -> str | None:
     if params.sigungu and params.sigungu.isdigit():
         return params.sigungu[:5]
     return None
-
-
-def _deal_months(params: TransactionSearchParams) -> list[str]:
-    """조회할 계약년월(YYYYMM) 목록. 기본: 최근 3개월."""
-    from datetime import date as _d
-
-    end = params.date_to or _d.today()
-    months = 3
-    ym: list[str] = []
-    y, m = end.year, end.month
-    for _ in range(months):
-        ym.append(f"{y:04d}{m:02d}")
-        m -= 1
-        if m == 0:
-            m = 12
-            y -= 1
-    return ym
 
 
 def _apply_filters(txs: list[Transaction], p: TransactionSearchParams) -> list[Transaction]:
