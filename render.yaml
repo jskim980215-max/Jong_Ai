@@ -14,8 +14,7 @@ services:
     plan: free
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
-    # 시작 시 마이그레이션 + 샘플 시드 후 서버 기동
-    dockerCommand: sh -c "alembic upgrade head && python -m seed && uvicorn app.main:app --host 0.0.0.0 --port $PORT"
+    # 시작 로직은 Dockerfile의 start.sh 가 처리 (마이그레이션+시드+$PORT 바인딩)
     healthCheckPath: /api/health
     envVars:
       - key: DATABASE_URL
