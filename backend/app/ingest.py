@@ -24,12 +24,33 @@ from .models import (
     Property,
     Tenant,
 )
+from .normalizer import normalize
 from .providers import AuctionSearchParams, ProviderError, get_provider
 
 # 변경 이력을 추적할 필드 (STEP 19)
 _TRACKED = ("minimum_bid_price", "bid_date", "status", "failed_bid_count", "sale_status")
 # upsert 시 덮어쓰지 않을 키(식별자/추적필드)
 _SKIP_ON_UPDATE = {"case_number", "item_number", "court_name", *_TRACKED}
+
+
+def ingest_one(db: Session, raw: dict, *, source: str = "MANUAL",
+               verification_status: str = "운영자 입력(법원사이트 확인)") -> tuple[str, AuctionCase]:
+    """단건 수동 입력(법원사이트에서 확인한 물건)을 정규화→upsert→분석 후 저장.
+
+    크롤링이 아니라 사람이 확인해 입력한 데이터. 출처를 라벨링한다.
+    """
+    raw = {**raw, "source": source, "verification_status": verification_status}
+    result = normalize(raw)
+    outcome = _upsert_case(db, result)
+    case = db.scalar(
+        select(AuctionCase).where(
+            AuctionCase.court_name == result["case"].get("court_name"),
+            AuctionCase.case_number == result["case"]["case_number"],
+            AuctionCase.item_number == result["case"]["item_number"],
+        )
+    )
+    db.commit()
+    return outcome, case
 
 
 def run_collection(

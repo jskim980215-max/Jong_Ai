@@ -124,6 +124,37 @@ class ProfitInput(BaseModel):
     estimated_sale_price: int | None = None
 
 
+class ManualAuctionIn(BaseModel):
+    """법원사이트에서 확인한 물건을 직접 입력(관리자). 모르는 값은 비워두면 '확인 필요'."""
+    case_number: str
+    court_name: str
+    item_number: str = "1"
+    department: str | None = None
+    case_name: str | None = None
+    property_type: str | None = None       # 아파트/오피스텔/빌라/토지 ...
+    property_name: str | None = None       # 예: 범어롯데캐슬
+    address: str | None = None
+    sido: str | None = None
+    sigungu: str | None = None
+    eupmyeondong: str | None = None
+    legal_dong_code: str | None = None     # 실거래가 자동연결에 사용(앞5자리)
+    appraisal_price: int | None = None
+    minimum_bid_price: int | None = None
+    bid_deposit: int | None = None
+    bid_date: str | None = None            # YYYY-MM-DD
+    first_bid_date: str | None = None
+    sale_decision_date: str | None = None
+    distribution_demand_deadline: str | None = None
+    failed_bid_count: int | None = None
+    status: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    source_url: str | None = None
+    special_conditions: list[str] | None = None
+    property: dict | None = None           # {exclusive_area, floor, ...} 선택
+    tenants: list[dict] | None = None
+
+
 class WatchlistIn(BaseModel):
     auction_case_id: int
     memo: str | None = None

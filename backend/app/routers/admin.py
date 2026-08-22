@@ -7,9 +7,10 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..database import get_db
-from ..ingest import run_collection
+from ..ingest import ingest_one, run_collection
 from ..models import AuctionCase, CaseChangeHistory, CollectionLog, User
 from ..providers import available_providers
+from ..schemas import ManualAuctionIn
 from ..providers.registry import transaction_provider_status
 from ..security import require_admin
 
@@ -27,6 +28,20 @@ def providers(_: User = Depends(require_admin)):
             "court_sub_provider": settings.court_auction_provider,
         },
         "transaction": transaction_provider_status(),
+    }
+
+
+@router.post("/auctions")
+def add_auction(payload: ManualAuctionIn, db: Session = Depends(get_db), _: User = Depends(require_admin)):
+    """법원사이트에서 확인한 물건을 직접 등록(관리자). 크롤링 아님 — 수동 입력."""
+    raw = {k: v for k, v in payload.model_dump().items() if v is not None}
+    outcome, case = ingest_one(db, raw)
+    return {
+        "outcome": outcome,  # created / changed / updated
+        "id": case.id, "case_number": case.case_number,
+        "court_name": case.court_name, "source": case.source,
+        "verification_status": case.verification_status,
+        "message": "등록되었습니다. 상세페이지에서 실거래가·분석이 자동 계산됩니다.",
     }
 
 
