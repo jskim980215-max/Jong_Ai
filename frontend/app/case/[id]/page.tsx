@@ -151,6 +151,33 @@ export default async function CaseDetail({ params }: { params: { id: string } })
         </ul>
       </Section>
 
+      <Section title="예상 낙찰가 시나리오 (추정 · 실제 낙찰가 아님)">
+        {c.bid_estimates?.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-100 text-slate-600"><tr>
+                {["시나리오", "예상 낙찰가", "감정가 대비", "근거"].map((h) => (
+                  <th key={h} className="text-left px-2 py-1 font-medium">{h}</th>))}
+              </tr></thead>
+              <tbody>
+                {c.bid_estimates.map((b: any) => (
+                  <tr key={b.scenario} className="border-t">
+                    <td className="px-2 py-1 font-medium">
+                      {b.scenario === "conservative" ? "보수적" : b.scenario === "base" ? "기준" : "공격적"}
+                    </td>
+                    <td className="px-2 py-1">{won(b.estimated_price)}</td>
+                    <td className="px-2 py-1">{b.rate_vs_appraisal}%</td>
+                    <td className="px-2 py-1 text-xs text-slate-500">{b.basis}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-sm text-slate-500">감정가/최저가 데이터 부족 — 확인 필요</p>
+        )}
+      </Section>
+
       <Section title="예상 수익성 (예상치 · 실제 비용 확인 필요)">
         <ul className="text-sm space-y-1">
           <li>예상 총투자금: {won(a.estimated_total_cost)}</li>

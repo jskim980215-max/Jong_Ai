@@ -7,9 +7,10 @@
 """
 from __future__ import annotations
 
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
-from ..models import Analysis, AuctionCase
+from ..models import Analysis, AnalysisProvenance, AuctionCase, BidEstimate
 from .rights import assess_risk
 
 # 간이 취득세율(주택 표준 세율의 대략치, 실제는 금액/유형/다주택 여부에 따라 상이 → 예상치)
@@ -162,6 +163,58 @@ def compute_investment_score(
     return {"investment_score": total, "risk_score": risk_score, "breakdown": breakdown}
 
 
+def compute_bid_estimates(case: AuctionCase) -> list[dict]:
+    """예상 낙찰가 시나리오(보수/기준/공격). 하나로 단정하지 않는다.
+
+    감정가·최저가 기반 추정치이며 실제 낙찰가가 아니다. 지역 낙찰가율 데이터 확보 시 정교화.
+    데이터 없으면 빈 목록(확인 필요).
+    """
+    A, M = case.appraisal_price, case.minimum_bid_price
+    if not (A and M) or A <= 0:
+        return []
+    gap = A - M
+    rows = [
+        ("conservative", M,
+         "최저매각가격으로 낙찰 가정(최소가 입찰)"),
+        ("base", round(M + gap * 0.25),
+         "최저가 + (감정가−최저가)×25% (추정)"),
+        ("aggressive", round(M + gap * 0.6),
+         "최저가 + (감정가−최저가)×60% (추정)"),
+    ]
+    return [{
+        "scenario": s, "estimated_price": int(p),
+        "rate_vs_appraisal": round(p / A * 100, 1),
+        "basis": b + " · 추정치, 실제 낙찰가 아님",
+    } for s, p, b in rows]
+
+
+def _store_provenance(db: Session, case: AuctionCase, analysis: Analysis, disc: float | None) -> None:
+    """분석값 근거(provenance)를 기록. 재계산 시 기존 것 삭제 후 재삽입."""
+    db.execute(delete(AnalysisProvenance).where(AnalysisProvenance.auction_case_id == case.id))
+    src_case = [{"src": "auction_cases", "ids": [case.id]}]
+    recs = [
+        ("discount_rate", disc, "최저매각가격 ÷ 감정가 × 100", src_case),
+        ("investment_score", analysis.investment_score, "가격30+지역20+유찰10+수익25+위험15", src_case),
+        ("estimated_roi", float(analysis.estimated_roi) if analysis.estimated_roi is not None else None,
+         "예상수익 ÷ 총투자금 × 100 (예상치)", src_case),
+    ]
+    for field, value, formula, inputs in recs:
+        db.add(AnalysisProvenance(
+            auction_case_id=case.id, field=field,
+            value=None if value is None else str(value), formula=formula, inputs=inputs,
+        ))
+
+
+def _store_bid_estimates(db: Session, case: AuctionCase) -> None:
+    db.execute(delete(BidEstimate).where(BidEstimate.auction_case_id == case.id))
+    for e in compute_bid_estimates(case):
+        db.add(BidEstimate(
+            auction_case_id=case.id, scenario=e["scenario"],
+            estimated_price=e["estimated_price"], rate_vs_appraisal=e["rate_vs_appraisal"],
+            basis=e["basis"],
+        ))
+
+
 def compute_and_store_analysis(db: Session, case: AuctionCase) -> Analysis:
     """저장용 기본 분석 산출(사용자 입력 없는 기본 시나리오)."""
     purchase = case.minimum_bid_price
@@ -194,4 +247,8 @@ def compute_and_store_analysis(db: Session, case: AuctionCase) -> Analysis:
     }
     if case.analysis is None:
         db.add(analysis)
+    db.flush()
+    # provenance(근거 추적) + 낙찰가 시나리오 저장
+    _store_provenance(db, case, analysis, compute_discount_rate(case))
+    _store_bid_estimates(db, case)
     return analysis

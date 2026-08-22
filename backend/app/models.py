@@ -287,6 +287,38 @@ class RecommendationProfile(Base):
     alert_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class AnalysisProvenance(Base):
+    """분석값 근거 추적(provenance). 어떤 값이 어떤 원본·계산식에서 나왔는지."""
+
+    __tablename__ = "analysis_provenance"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    auction_case_id: Mapped[int] = mapped_column(
+        ForeignKey("auction_cases.id", ondelete="CASCADE"), index=True
+    )
+    field: Mapped[str] = mapped_column(String(64))        # 예: investment_score, estimated_roi
+    value: Mapped[str | None] = mapped_column(String(128))
+    formula: Mapped[str | None] = mapped_column(String(256))
+    inputs: Mapped[list | None] = mapped_column(JSON)     # [{src, ids}] 근거 원본
+    computed_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class BidEstimate(Base):
+    """예상 낙찰가 시나리오(보수/기준/공격). 하나의 숫자로 단정하지 않는다."""
+
+    __tablename__ = "bid_estimates"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    auction_case_id: Mapped[int] = mapped_column(
+        ForeignKey("auction_cases.id", ondelete="CASCADE"), index=True
+    )
+    scenario: Mapped[str] = mapped_column(String(16))     # conservative / base / aggressive
+    estimated_price: Mapped[int | None] = mapped_column(BigInteger)
+    rate_vs_appraisal: Mapped[float | None] = mapped_column(Numeric(6, 2))  # 감정가 대비 %
+    basis: Mapped[str | None] = mapped_column(String(256))
+    computed_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
 class RawIngest(Base):
     """수집 원본 스냅샷 (provenance 시작점). 어떤 소스가 언제 무엇을 보냈는지 보관."""
 

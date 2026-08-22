@@ -111,6 +111,8 @@ class CaseDetail(CaseSummary):
     rights_checklist: list[dict] | None = None
     ai_summary: dict | None = None
     site_visit_checklist: list[str] | None = None
+    bid_estimates: list[dict] | None = None
+    provenance: list[dict] | None = None
 
 
 class ProfitInput(BaseModel):

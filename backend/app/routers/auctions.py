@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 from ..analysis.engine import compute_discount_rate, compute_investment_score, compute_profit
 from ..analysis.rights import build_ai_summary, build_rights_checklist, site_visit_checklist
 from ..database import get_db
-from ..models import AuctionCase, Property
+from ..models import AnalysisProvenance, AuctionCase, BidEstimate, Property
 from ..schemas import CaseDetail, CaseSummary, ProfitInput
 from ..services.market import fetch_transactions_for_case, price_comparison
 
@@ -158,6 +158,18 @@ def detail(case_id: int, db: Session = Depends(get_db)):
     d.rights_checklist = build_rights_checklist(case)
     d.ai_summary = build_ai_summary(case)
     d.site_visit_checklist = site_visit_checklist()
+    # 낙찰가 시나리오 + 근거(provenance)
+    order = {"conservative": 0, "base": 1, "aggressive": 2}
+    bids = db.scalars(select(BidEstimate).where(BidEstimate.auction_case_id == case.id)).all()
+    d.bid_estimates = sorted([{
+        "scenario": b.scenario, "estimated_price": b.estimated_price,
+        "rate_vs_appraisal": float(b.rate_vs_appraisal) if b.rate_vs_appraisal is not None else None,
+        "basis": b.basis,
+    } for b in bids], key=lambda x: order.get(x["scenario"], 9))
+    provs = db.scalars(select(AnalysisProvenance).where(AnalysisProvenance.auction_case_id == case.id)).all()
+    d.provenance = [{
+        "field": p.field, "value": p.value, "formula": p.formula, "inputs": p.inputs,
+    } for p in provs]
     return d
 
 
