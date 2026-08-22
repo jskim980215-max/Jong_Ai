@@ -36,10 +36,7 @@ services:
     buildCommand: cd frontend && npm install && npm run build
     startCommand: cd frontend && npm start
     envVars:
-      # 백엔드 주소 자동 연결 (host → https 보정은 코드에서 처리)
+      # 백엔드 공개 URL (fromService host 가 비어 오는 문제 회피 위해 명시)
       - key: API_BASE
-        fromService:
-          type: web
-          name: auction-backend
-          property: host
+        value: https://auction-backend-kmbh.onrender.com
       # NEXT_PUBLIC_KAKAO_MAP_KEY 는 frontend/.env 에 포함되어 빌드 시 주입됨
