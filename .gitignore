@@ -5,7 +5,7 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 *.db
-backend/.env
+# backend/.env — 사용자 요청으로 커밋 포함(내부 전용 repo). 키 노출 우려 시 재발급 후 교체.
 
 # Node / Next
 node_modules/
