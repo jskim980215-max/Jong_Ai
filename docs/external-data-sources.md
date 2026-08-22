@@ -28,10 +28,18 @@
   - [API KEY REQUIRED] `AGGREGATOR_BASE_URL`, `AGGREGATOR_API_KEY`
   - [LEGAL/TERMS REVIEW REQUIRED] / [IMPLEMENTATION REQUIRED]
 
-## 5. 실거래가 / 지도 (확장 예정)
-- 실거래가: 국토교통부 실거래가 공개 API 등 후보. **서비스키·이용범위 확인 필요**(미연동).
-- 지오코딩/지도: 카카오/네이버 등. **API 키·약관·과금 확인 필요**(미연동).
-- 상태: `TransactionDataProvider`, `GeocodingProvider` 인터페이스 + Mock(빈값) 만 존재.
+## 5. 국토교통부 실거래가 (구현됨 · 키 대기)
+- 공식: 공공데이터포털 '국토교통부_아파트 매매 실거래가 상세 자료'(자동승인 서비스).
+  - 엔드포인트: `{BASE}/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev`
+  - 파라미터: `serviceKey`, `LAWD_CD`(법정동코드 앞5자리), `DEAL_YMD`(YYYYMM), XML 응답.
+- 상태: **`MolitTransactionProvider` 실제 구현 완료**(HTTP+XML 파싱+정규화+에러처리).
+  - `MOLIT_API_KEY` 미설정 시 실호출 없이 `PENDING_EXTERNAL_APPROVAL`(Mock 빈값)로 graceful.
+  - 거래금액(만원) → 원 변환, 해제거래 제외, 전용면적 ±20% 유사면적 필터.
+- 출처: data.go.kr/data/15126468 · code.go.kr(법정동코드).
+
+## 6. 지도 / 지오코딩 (확장 예정)
+- 카카오/네이버 등. **API 키·약관·과금 확인 필요**(미연동).
+- 상태: `GeocodingProvider` 인터페이스 + Mock(None) 만 존재. 좌표는 확보된 경우에만 저장·표시(추정 금지).
 
 ## 요약
 | 소스 | 개별물건 공식 무료 API | 현재 코드 상태 |

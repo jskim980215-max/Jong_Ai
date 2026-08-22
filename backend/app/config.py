@@ -22,9 +22,18 @@ class Settings(BaseSettings):
     aggregator_base_url: str = ""
     aggregator_api_key: str = ""
     court_provider_base_url: str = ""
+    # 법원 경매 Provider 하위선택: official | mock (기본 mock)
+    court_auction_provider: str = "mock"
+    # 국토교통부 실거래가 API (공공데이터포털 자동승인 서비스)
+    molit_api_key: str = ""
+    molit_api_base_url: str = "https://apis.data.go.kr/1613000"
     # 외부 HTTP 호출 타임아웃/재시도 (실 Provider 공통 정책)
     provider_timeout_seconds: float = 10.0
     provider_max_retries: int = 2
+
+    @property
+    def transaction_provider_ready(self) -> bool:
+        return bool(self.molit_api_key)
 
     @property
     def effective_provider(self) -> str:

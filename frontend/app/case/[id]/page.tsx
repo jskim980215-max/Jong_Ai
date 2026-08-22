@@ -1,4 +1,4 @@
-import { getCase, won } from "../../lib/api";
+import { getCase, getPriceComparison, getTransactions, won } from "../../lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -11,13 +11,22 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
+async function safe<T>(p: Promise<T>): Promise<T | null> {
+  try { return await p; } catch { return null; }
+}
+
 export default async function CaseDetail({ params }: { params: { id: string } }) {
+  const id = Number(params.id);
   let c: any;
   try {
-    c = await getCase(Number(params.id));
+    c = await getCase(id);
   } catch {
     return <p>물건을 불러오지 못했습니다. 백엔드 실행 여부를 확인하세요.</p>;
   }
+  // 실거래/시세비교는 실패해도 페이지가 깨지지 않도록 안전 처리
+  const tx = await safe(getTransactions(id));
+  const pc = await safe(getPriceComparison(id));
+  const comp = pc?.comparison ?? null;
 
   const a = c.analysis ?? {};
   const bd = a.breakdown?.investment_breakdown ?? {};
@@ -30,16 +39,102 @@ export default async function CaseDetail({ params }: { params: { id: string } })
       </h1>
 
       <Section title="기본정보">
-        <ul className="text-sm grid grid-cols-2 gap-1">
+        <ul className="text-sm grid grid-cols-1 sm:grid-cols-2 gap-1">
           <li>법원: {c.court_name ?? "확인 필요"} {c.department}</li>
-          <li>소재지: {c.address ?? "확인 필요"}</li>
+          <li>사건명: {c.case_name ?? "확인 필요"}</li>
+          <li className="sm:col-span-2">소재지: {c.address ?? "확인 필요"}</li>
+          <li>물건종류: {c.property_type ?? "확인 필요"}</li>
+          <li>물건명: {c.property_name ?? "확인 필요"}</li>
+        </ul>
+      </Section>
+
+      <Section title="가격">
+        <ul className="text-sm grid grid-cols-1 sm:grid-cols-2 gap-1">
           <li>감정가: {won(c.appraisal_price)}</li>
           <li>최저매각가격: {won(c.minimum_bid_price)}</li>
-          <li>할인율: {c.discount_rate == null ? "확인 필요" : `${c.discount_rate}%`}</li>
-          <li>입찰일: {c.bid_date ?? "확인 필요"} {c.bid_time}</li>
+          <li>입찰보증금: {won(c.bid_deposit)}</li>
+          <li>할인율(최저가율): {c.discount_rate == null ? "확인 필요" : `${c.discount_rate}%`}</li>
+          <li>최근 실거래 평균: {comp?.recent_avg_price ? won(comp.recent_avg_price) : "데이터 없음"}</li>
+        </ul>
+      </Section>
+
+      <Section title="일정">
+        <ul className="text-sm grid grid-cols-1 sm:grid-cols-2 gap-1">
+          <li>매각기일: {c.bid_date ?? "확인 필요"} {c.bid_time}</li>
+          <li>최초매각기일: {c.first_bid_date ?? "확인 필요"}</li>
+          <li>매각결정기일: {c.sale_decision_date ?? "확인 필요"}</li>
+          <li className="text-red-600">배당요구종기: {c.distribution_demand_deadline ?? "확인 필요"}</li>
           <li>유찰: {c.failed_bid_count}회</li>
           <li>진행상태: {c.status ?? "확인 필요"}</li>
         </ul>
+      </Section>
+
+      <Section title="지도 / 위치">
+        {c.latitude != null && c.longitude != null ? (
+          <div className="text-sm">
+            <p>좌표: {c.latitude}, {c.longitude}</p>
+            <div className="mt-2 h-48 rounded bg-slate-100 border flex items-center justify-center text-slate-500">
+              지도 표시 영역 (지도 API 연동 시 Marker 렌더 · 클릭 시 상세 이동)
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-slate-500">
+            좌표 미확보 — 지오코딩 연동 후 표시됩니다(주소 임의 좌표 생성 안 함).
+          </p>
+        )}
+      </Section>
+
+      <Section title="실거래가 (국토교통부)">
+        {!tx || tx.status === "UNAVAILABLE" ? (
+          <p className="text-sm text-amber-600">{tx?.note ?? "실거래 데이터를 불러오지 못했습니다."}</p>
+        ) : tx.count === 0 ? (
+          <p className="text-sm text-slate-500">
+            {tx.provider_state === "PENDING_EXTERNAL_APPROVAL"
+              ? "국토부 실거래가 API 미연동(MOLIT_API_KEY 필요) — 데이터 없음"
+              : "인접 실거래 데이터 없음"}
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-100 text-slate-600">
+                <tr>{["거래일", "건물명", "전용면적", "층", "거래금액"].map((h) => (
+                  <th key={h} className="text-left px-2 py-1 font-medium">{h}</th>))}</tr>
+              </thead>
+              <tbody>
+                {tx.items.slice(0, 10).map((t: any, i: number) => (
+                  <tr key={i} className="border-t">
+                    <td className="px-2 py-1">{t.deal_date ?? "-"}</td>
+                    <td className="px-2 py-1">{t.building_name ?? "-"}</td>
+                    <td className="px-2 py-1">{t.exclusive_area ?? "-"}㎡</td>
+                    <td className="px-2 py-1">{t.floor ?? "-"}</td>
+                    <td className="px-2 py-1">{won(t.deal_price)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="text-xs text-slate-400 mt-1">출처: 국토교통부 실거래가 · Provider {tx.provider}</p>
+          </div>
+        )}
+      </Section>
+
+      <Section title="가격비교 (참고용)">
+        {comp && comp.transaction_count > 0 ? (
+          <ul className="text-sm space-y-1">
+            <li>기준: {comp.basis} · 실거래 {comp.transaction_count}건</li>
+            <li>감정가: {won(comp.appraisal_price)}</li>
+            <li>최저입찰가: {won(comp.minimum_bid_price)}</li>
+            <li>최근 실거래 평균/최저/최고: {won(comp.recent_avg_price)} / {won(comp.recent_min_price)} / {won(comp.recent_max_price)}</li>
+            {comp.bid_to_market_ratio != null && (
+              <li className="font-semibold">
+                실거래 대비 입찰가 수준: {comp.bid_to_market_ratio}%
+                <span className="text-xs text-slate-500"> ({comp.ratio_formula})</span>
+              </li>
+            )}
+            <li className="text-xs text-amber-600">{comp.disclaimer}</li>
+          </ul>
+        ) : (
+          <p className="text-sm text-slate-500">{comp?.note ?? "실거래 데이터 없음 — 비교 불가(참고용)"}</p>
+        )}
       </Section>
 
       <Section title={`투자 참고점수 ${a.investment_score ?? "-"}점 (근거)`}>

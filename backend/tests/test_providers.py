@@ -59,19 +59,30 @@ def test_mock_get_auction_and_documents():
 
 def test_missing_field_not_invented():
     """공식데이터에 없는 필드는 임의 생성하지 않고 None 유지."""
-    a = MockAuctionProvider().search_auctions(AuctionSearchParams())[0]
-    # 샘플에는 좌표/배당요구종기/입찰보증금이 없음 → None
+    items = MockAuctionProvider().search_auctions(AuctionSearchParams())
+    # 좌표/배당요구종기/입찰보증금이 없는 샘플 물건을 골라 검증
+    a = next(x for x in items if x.case_number == "2026타경10002")
     assert a.latitude is None and a.longitude is None
     assert a.distribution_demand_deadline is None
     assert a.bid_deposit is None
 
 
-def test_court_provider_not_implemented():
-    prov = CourtAuctionProvider()
+def test_court_official_pending_approval():
+    """official 모드는 공식 접근 확정 전이라 PENDING 예외."""
+    prov = CourtAuctionProvider(mode="official")
+    assert prov.name == "COURT_OFFICIAL"
     with pytest.raises(ProviderNotImplementedError):
         prov.search_auctions(AuctionSearchParams())
     with pytest.raises(ProviderNotImplementedError):
         prov.get_auction("x")
+
+
+def test_court_mock_returns_sample():
+    """mock 모드는 샘플 데이터를 표준 DTO로 반환(source=COURT_MOCK)."""
+    prov = CourtAuctionProvider(mode="mock")
+    items = prov.search_auctions(AuctionSearchParams())
+    assert len(items) == 5
+    assert all(a.source == "COURT_MOCK" for a in items)
 
 
 def test_aggregator_requires_config():

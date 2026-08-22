@@ -10,6 +10,7 @@ from ..database import get_db
 from ..ingest import run_collection
 from ..models import AuctionCase, CaseChangeHistory, CollectionLog, User
 from ..providers import available_providers
+from ..providers.registry import transaction_provider_status
 from ..security import require_admin
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -18,8 +19,15 @@ settings = get_settings()
 
 @router.get("/providers")
 def providers(_: User = Depends(require_admin)):
-    """등록된 Provider 목록 + 현재 활성 Provider."""
-    return {"active": settings.effective_provider, "available": available_providers()}
+    """등록된 Provider 목록 + 현재 활성 Provider + 실거래 Provider 상태."""
+    return {
+        "auction": {
+            "active": settings.effective_provider,
+            "available": available_providers(),
+            "court_sub_provider": settings.court_auction_provider,
+        },
+        "transaction": transaction_provider_status(),
+    }
 
 
 @router.post("/collect")

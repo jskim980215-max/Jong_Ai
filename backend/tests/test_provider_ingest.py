@@ -117,11 +117,17 @@ def test_provider_errors_logged(db, monkeypatch, error, code):
     assert db.scalar(select(AuctionCase)) is None  # 아무것도 저장되지 않음
 
 
-def test_court_not_implemented_via_pipeline(db):
-    # 실제 CourtProvider 사용 → NotImplemented 가 로그에 코드로 남는다
-    log = run_collection(db, "court")
+def test_court_official_not_implemented_via_pipeline(db):
+    # official 모드 CourtProvider → NotImplemented 가 로그에 코드로 남는다
+    log = run_collection(db, "court", mode="official")
     assert log.status == "failed"
     assert log.error_code == "PROVIDER_NOT_IMPLEMENTED"
+
+
+def test_court_mock_via_pipeline(db):
+    # mock 모드 → 샘플 5건 저장
+    log = run_collection(db, "court", mode="mock")
+    assert log.status == "success" and log.created_count == 5
 
 
 def test_record_level_failure_is_isolated(db, monkeypatch):

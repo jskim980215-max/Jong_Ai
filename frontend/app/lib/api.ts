@@ -26,4 +26,6 @@ async function api<T>(path: string): Promise<T> {
 
 export const searchAuctions = (qs = "") => api<CaseSummary[]>(`/auctions${qs}`);
 export const getCase = (id: number) => api<any>(`/auctions/${id}`);
+export const getTransactions = (id: number) => api<any>(`/auctions/${id}/transactions`);
+export const getPriceComparison = (id: number) => api<any>(`/auctions/${id}/price-comparison`);
 export { won };

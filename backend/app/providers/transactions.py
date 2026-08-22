@@ -18,6 +18,7 @@ class TransactionSearchParams(BaseModel):
     sido: str | None = None
     sigungu: str | None = None
     eupmyeondong: str | None = None
+    legal_dong_code: str | None = None   # 법정동코드(앞5자리 LAWD_CD 로 사용)
     property_type: str | None = None
     exclusive_area_min: float | None = None
     exclusive_area_max: float | None = None
@@ -29,14 +30,27 @@ class TransactionSearchParams(BaseModel):
 
 
 class Transaction(BaseModel):
-    """표준 실거래 레코드."""
+    """표준 실거래 레코드 (내부 DTO). 외부 API 응답을 그대로 노출하지 않는다."""
 
-    address: str | None = None
+    # 주소 구성
+    sigungu: str | None = None          # 시군구
+    legal_dong: str | None = None       # 법정동(읍면동)
+    road_name: str | None = None        # 도로명
+    building_name: str | None = None    # 건물명(아파트명)
+    building_number: str | None = None  # 지번/건물번호
+    address: str | None = None          # 조합 주소
+
     property_type: str | None = None
-    exclusive_area: float | None = None
+    exclusive_area: float | None = None  # 전용면적(㎡)
     floor: str | None = None
-    deal_price: int | None = None           # 거래금액(원)
-    deal_date: date | None = None
+    build_year: int | None = None        # 건축년도
+    deal_price: int | None = None        # 거래금액(원)
+    deal_date: date | None = None        # 계약일(년/월/일 조합)
+    deal_type: str | None = None         # 거래유형(중개/직거래 등)
+    canceled: bool = False               # 해제여부
+
+    latitude: float | None = None
+    longitude: float | None = None
     source: str = "UNKNOWN"
     source_url: str | None = None
 

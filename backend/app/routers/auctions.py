@@ -12,6 +12,7 @@ from ..analysis.rights import build_ai_summary, build_rights_checklist, site_vis
 from ..database import get_db
 from ..models import AuctionCase, Property
 from ..schemas import CaseDetail, CaseSummary, ProfitInput
+from ..services.market import fetch_transactions_for_case, price_comparison
 
 router = APIRouter(prefix="/api/auctions", tags=["auctions"])
 
@@ -115,6 +116,37 @@ def search(
     return [_to_summary(c) for c in filtered[offset: offset + limit]]
 
 
+@router.get("/map")
+def map_points(
+    db: Session = Depends(get_db),
+    sido: str | None = None,
+    sigungu: str | None = None,
+    limit: int = 500,
+):
+    """지도용 좌표 포인트. 좌표(latitude/longitude)가 있는 물건만 반환.
+
+    좌표가 없으면 임의 생성하지 않고 제외한다(추정 금지). 지오코딩 연동 후 채워진다.
+    """
+    stmt = select(AuctionCase).where(
+        AuctionCase.latitude.is_not(None), AuctionCase.longitude.is_not(None)
+    )
+    if sido:
+        stmt = stmt.where(AuctionCase.sido == sido)
+    if sigungu:
+        stmt = stmt.where(AuctionCase.sigungu == sigungu)
+    rows = db.scalars(stmt.limit(limit)).all()
+    return {
+        "count": len(rows),
+        "note": "좌표 미확보 물건은 제외됨(지오코딩 연동 후 확대)",
+        "points": [{
+            "id": c.id, "case_number": c.case_number, "property_type": c.property_type,
+            "latitude": float(c.latitude), "longitude": float(c.longitude),
+            "minimum_bid_price": c.minimum_bid_price, "appraisal_price": c.appraisal_price,
+            "address": c.address,
+        } for c in rows],
+    }
+
+
 @router.get("/{case_id}", response_model=CaseDetail)
 def detail(case_id: int, db: Session = Depends(get_db)):
     case = db.get(AuctionCase, case_id)
@@ -151,6 +183,25 @@ def profit(case_id: int, payload: ProfitInput, db: Session = Depends(get_db)):
     )
     score = compute_investment_score(case, profit_result=result)
     return {"profit": result, "investment_score": score}
+
+
+@router.get("/{case_id}/transactions")
+def transactions(case_id: int, db: Session = Depends(get_db)):
+    """물건 인접 실거래(국토부). 키 미설정/오류 시에도 안전 상태로 응답."""
+    case = db.get(AuctionCase, case_id)
+    if case is None:
+        raise HTTPException(404, "물건을 찾을 수 없습니다")
+    return fetch_transactions_for_case(case)
+
+
+@router.get("/{case_id}/price-comparison")
+def price_comparison_endpoint(case_id: int, db: Session = Depends(get_db)):
+    """감정가/최저입찰가 vs 실거래 시세 비교(참고용)."""
+    case = db.get(AuctionCase, case_id)
+    if case is None:
+        raise HTTPException(404, "물건을 찾을 수 없습니다")
+    tx = fetch_transactions_for_case(case)
+    return {"comparison": price_comparison(case, tx), "transactions_status": tx["status"]}
 
 
 def _to_summary(c: AuctionCase) -> CaseSummary:

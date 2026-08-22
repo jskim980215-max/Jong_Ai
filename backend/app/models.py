@@ -56,8 +56,11 @@ class AuctionCase(Base):
     court_name: Mapped[str | None] = mapped_column(String(64), index=True)
     department: Mapped[str | None] = mapped_column(String(64))          # 담당계
     item_number: Mapped[str] = mapped_column(String(16), default="1")   # 물건번호
+    court_code: Mapped[str | None] = mapped_column(String(16), index=True)  # 법원코드
+    case_name: Mapped[str | None] = mapped_column(String(256))          # 사건명
     property_type: Mapped[str | None] = mapped_column(String(32), index=True)  # 물건종류
     property_name: Mapped[str | None] = mapped_column(String(256))      # 물건명
+    legal_dong_code: Mapped[str | None] = mapped_column(String(16), index=True)  # 법정동코드(실거래 연계)
 
     # 주소
     address: Mapped[str | None] = mapped_column(String(512), index=True)
@@ -75,8 +78,12 @@ class AuctionCase(Base):
     minimum_bid_price: Mapped[int | None] = mapped_column(BigInteger)   # 최저매각가격
     bid_deposit: Mapped[int | None] = mapped_column(BigInteger)         # 입찰보증금
 
+    expected_sale_price: Mapped[int | None] = mapped_column(BigInteger)  # 예상 낙찰가(확보 시)
+
     # 일정/상태
-    bid_date: Mapped[date | None] = mapped_column(Date, index=True)     # 매각기일
+    bid_date: Mapped[date | None] = mapped_column(Date, index=True)     # 매각기일(현재)
+    first_bid_date: Mapped[date | None] = mapped_column(Date)           # 최초매각기일
+    sale_decision_date: Mapped[date | None] = mapped_column(Date)       # 매각결정기일
     bid_time: Mapped[str | None] = mapped_column(String(16))
     bid_location: Mapped[str | None] = mapped_column(String(128))       # 입찰장소
     distribution_demand_deadline: Mapped[date | None] = mapped_column(Date)  # 배당요구종기

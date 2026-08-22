@@ -76,9 +76,12 @@ class NormalizedAuction(BaseModel):
     case_number: str
     item_number: str = "1"
     court_name: str | None = None
+    court_code: str | None = None
+    case_name: str | None = None
     department: str | None = None
     property_type: str | None = None
     property_name: str | None = None
+    legal_dong_code: str | None = None
 
     # 주소/좌표
     address: str | None = None
@@ -94,9 +97,12 @@ class NormalizedAuction(BaseModel):
     appraisal_price: int | None = None
     minimum_bid_price: int | None = None
     bid_deposit: int | None = None
+    expected_sale_price: int | None = None
 
     # 일정/상태
     bid_date: date | None = None
+    first_bid_date: date | None = None
+    sale_decision_date: date | None = None
     bid_time: str | None = None
     bid_location: str | None = None
     distribution_demand_deadline: date | None = None
@@ -122,9 +128,11 @@ class NormalizedAuction(BaseModel):
         d = self.model_dump()
         case = {k: d[k] for k in (
             "source", "source_url", "verification_status", "case_number", "court_name",
-            "department", "item_number", "property_type", "property_name", "address",
+            "court_code", "case_name", "department", "item_number", "property_type",
+            "property_name", "legal_dong_code", "address",
             "sido", "sigungu", "eupmyeondong", "road_address", "jibun", "latitude",
-            "longitude", "appraisal_price", "minimum_bid_price", "bid_deposit", "bid_date",
+            "longitude", "appraisal_price", "minimum_bid_price", "bid_deposit",
+            "expected_sale_price", "bid_date", "first_bid_date", "sale_decision_date",
             "bid_time", "bid_location", "distribution_demand_deadline", "failed_bid_count",
             "status", "sale_status", "special_conditions", "data_version", "collected_at",
         )}

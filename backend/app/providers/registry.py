@@ -34,3 +34,28 @@ def get_provider(name: str | None = None, **kwargs) -> AuctionDataProvider:
 
 def available_providers() -> list[str]:
     return sorted(_FACTORIES)
+
+
+# ─────────────── 실거래가(Transaction) Provider 선택 ───────────────
+def get_transaction_provider():
+    """MOLIT_API_KEY 가 있으면 실 Provider, 없으면 Mock(빈값) 반환.
+
+    서비스 계층은 이 선택 결과를 사용하며, 실 Provider 오류는 잡아 graceful 처리.
+    """
+    from .molit import MolitTransactionProvider
+    from .transactions import MockTransactionProvider
+
+    molit = MolitTransactionProvider()
+    return molit if molit.is_ready else MockTransactionProvider()
+
+
+def transaction_provider_status() -> dict:
+    from .molit import MolitTransactionProvider
+
+    ready = MolitTransactionProvider().is_ready
+    return {
+        "provider": "MOLIT" if ready else "MOCK",
+        "ready": ready,
+        "state": "READY" if ready else "PENDING_EXTERNAL_APPROVAL",
+        "note": None if ready else "MOLIT_API_KEY 미설정 — 국토부 실거래가 미연동(Mock 빈값)",
+    }

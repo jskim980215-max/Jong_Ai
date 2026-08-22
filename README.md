@@ -36,11 +36,18 @@
 cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python -m seed                 # 테이블 생성 + 샘플 수집 + 데모 관리자(admin@example.com / admin1234)
+alembic upgrade head           # DB 마이그레이션(운영 권장) — 미설정 시 SQLite 폴백
+python -m seed                 # 샘플 수집 + 데모 관리자(admin@example.com / admin1234)
 uvicorn app.main:app --reload  # http://localhost:8000/docs (Swagger)
-pytest                         # 수집→저장→검색→분석 검증 (7 tests)
+pytest                         # 전체 44 tests
 ```
 운영 DB는 PostgreSQL: `.env`에 `DATABASE_URL=postgresql+psycopg2://...` 설정(미설정 시 SQLite 폴백).
+스키마 변경은 **Alembic**으로 관리: `alembic revision --autogenerate -m "..."` → `alembic upgrade head`.
+
+### 실거래가(국토교통부) 연동
+`.env`에 `MOLIT_API_KEY`(공공데이터포털 발급) 설정 시 `MolitTransactionProvider`가 활성화된다.
+미설정 시 실거래/가격비교는 `PENDING_EXTERNAL_APPROVAL` 상태로 안전하게 빈값 처리된다.
+관련 API: `GET /api/auctions/{id}/transactions`, `/price-comparison`, `/api/auctions/map`.
 
 ## 프런트엔드 (최소)
 ```bash

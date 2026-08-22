@@ -84,14 +84,20 @@ class CaseSummary(BaseModel):
 
 class CaseDetail(CaseSummary):
     department: str | None = None
+    court_code: str | None = None
+    case_name: str | None = None
     property_name: str | None = None
+    legal_dong_code: str | None = None
     road_address: str | None = None
     jibun: str | None = None
     latitude: float | None = None
     longitude: float | None = None
     bid_deposit: int | None = None
+    expected_sale_price: int | None = None
     bid_time: str | None = None
     bid_location: str | None = None
+    first_bid_date: date | None = None
+    sale_decision_date: date | None = None
     distribution_demand_deadline: date | None = None
     sale_status: str | None = None
     data_version: str | None = None
