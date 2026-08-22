@@ -25,7 +25,7 @@ function loadSdk(): Promise<void> {
   if (sdkPromise) return sdkPromise;
   sdkPromise = new Promise((resolve, reject) => {
     const s = document.createElement("script");
-    s.src = `//dapi.kakao.com/v2/maps/sdk.js?appkey=${KEY}&autoload=false`;
+    s.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${KEY}&autoload=false`;
     s.async = true;
     s.onload = () => window.kakao.maps.load(() => resolve());
     s.onerror = () => reject(new Error("Kakao SDK load failed"));
