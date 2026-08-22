@@ -21,7 +21,8 @@ export type CaseSummary = {
 // 서버 컴포넌트에서는 절대 URL 필요(상대경로 fetch 불가). 클라이언트에서는 프록시 상대경로 사용.
 function apiBase(): string {
   if (typeof window !== "undefined") return "";                 // 브라우저: /api → next rewrite
-  return process.env.API_BASE || "http://localhost:8000";       // 서버: 백엔드 직접 호출
+  const raw = process.env.API_BASE || "http://localhost:8000";  // 서버: 백엔드 직접 호출
+  return raw.startsWith("http") ? raw : `https://${raw}`;        // Render host 프로토콜 보정
 }
 
 async function api<T>(path: string): Promise<T> {

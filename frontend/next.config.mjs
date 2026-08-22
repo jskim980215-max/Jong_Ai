@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
-const API = process.env.API_BASE || "http://localhost:8000";
+const raw = process.env.API_BASE || "http://localhost:8000";
+// Render fromService 는 프로토콜 없는 host 를 줄 수 있어 https 보정
+const API = raw.startsWith("http") ? raw : `https://${raw}`;
 
 const nextConfig = {
   async rewrites() {

@@ -51,7 +51,11 @@ class Settings(BaseSettings):
 
     @property
     def effective_database_url(self) -> str:
-        return self.database_url or "sqlite:///./auction_dev.db"
+        url = self.database_url or "sqlite:///./auction_dev.db"
+        # Render/Heroku 등이 주는 postgres:// → SQLAlchemy 호환 형식으로 정규화
+        if url.startswith("postgres://"):
+            url = "postgresql://" + url[len("postgres://"):]
+        return url
 
 
 @lru_cache
