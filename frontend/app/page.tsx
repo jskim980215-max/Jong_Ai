@@ -25,12 +25,13 @@ export default async function Dashboard() {
 
   if (all.length === 0) {
     return (
-      <div className="bg-white border rounded-lg p-6">
-        <p className="font-semibold">데이터가 없습니다.</p>
+      <div className="bg-white border rounded-lg p-6 text-center">
+        <p className="font-semibold">잠시만요 — 서버를 깨우는 중일 수 있어요 ☕</p>
         <p className="text-sm text-slate-600 mt-2">
-          백엔드를 실행하고 <code>python -m seed</code>로 샘플을 적재하세요.
-          (API_BASE 환경변수로 백엔드 주소 지정)
+          무료 서버는 한동안 사용이 없으면 잠들어서, 첫 접속 시 30~50초 걸릴 수 있어요.<br />
+          <b>잠시 후 새로고침</b>하면 경매물건 목록이 나타납니다.
         </p>
+        <a href="/" className="inline-block mt-4 text-sm bg-slate-900 text-white rounded px-4 py-2">새로고침</a>
       </div>
     );
   }
