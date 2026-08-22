@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     # 국토교통부 실거래가 API (공공데이터포털 자동승인 서비스)
     molit_api_key: str = ""
     molit_api_base_url: str = "https://apis.data.go.kr/1613000"
+    # 구독한 서비스 경로. 기본=아파트 매매 실거래가(기본버전).
+    # 상세버전 구독 시: /RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev
+    molit_apt_trade_path: str = "/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade"
     # 외부 HTTP 호출 타임아웃/재시도 (실 Provider 공통 정책)
     provider_timeout_seconds: float = 10.0
     provider_max_retries: int = 2

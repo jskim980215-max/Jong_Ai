@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 from datetime import date
+from urllib.parse import unquote
 from xml.etree import ElementTree as ET
 
 from ..config import get_settings
@@ -31,8 +32,6 @@ from .errors import (
 )
 from .transactions import Transaction, TransactionDataProvider, TransactionSearchParams
 
-_APT_TRADE_PATH = "/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev"
-
 # data.go.kr 오류 returnReasonCode → 표준 에러
 _AUTH_CODES = {"20", "22", "30", "31"}   # 미등록/차단/키오류/기한만료 계열
 _RATE_CODES = {"22"}                     # LIMITED_NUMBER_OF_SERVICE_REQUESTS
@@ -43,8 +42,11 @@ class MolitTransactionProvider(TransactionDataProvider):
 
     def __init__(self, api_key: str | None = None, base_url: str | None = None):
         s = get_settings()
-        self._api_key = api_key if api_key is not None else s.molit_api_key
+        raw_key = api_key if api_key is not None else s.molit_api_key
+        # 인코딩(%2B/%2F/%3D 포함) 키가 들어와도 안전: 디코딩해서 httpx가 한 번만 인코딩하게 함
+        self._api_key = unquote(raw_key) if raw_key and "%" in raw_key else raw_key
         self.base_url = (base_url or s.molit_api_base_url).rstrip("/")
+        self._path = s.molit_apt_trade_path
         self._timeout = s.provider_timeout_seconds
         self._max_retries = s.provider_max_retries
 
@@ -72,7 +74,7 @@ class MolitTransactionProvider(TransactionDataProvider):
     def _request(self, lawd_cd: str, deal_ymd: str) -> str:
         import httpx
 
-        url = self.base_url + _APT_TRADE_PATH
+        url = self.base_url + self._path
         query = {
             "serviceKey": self._api_key,   # 로그 출력 금지
             "LAWD_CD": lawd_cd,
