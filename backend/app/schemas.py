@@ -155,6 +155,14 @@ class ManualAuctionIn(BaseModel):
     tenants: list[dict] | None = None
 
 
+class TransactionBulkIn(BaseModel):
+    """GAS 등 수집기가 보내는 실거래 배치. 표준 Transaction dict 목록."""
+    source: str = "MOLIT_GAS"
+    kind: str = "molit_apt_trade"
+    note: str | None = None
+    items: list[dict]
+
+
 class WatchlistIn(BaseModel):
     auction_case_id: int
     memo: str | None = None

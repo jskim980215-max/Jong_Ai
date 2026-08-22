@@ -5,16 +5,114 @@ graceful 상태(status)로 반환한다. 실 데이터가 없으면 '참고용/�
 """
 from __future__ import annotations
 
+from datetime import date as _date
 from statistics import mean
 
-from ..models import AuctionCase
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..models import AuctionCase, MarketTransaction, RawIngest
 from ..providers import ProviderError
 from ..providers.registry import get_transaction_provider, transaction_provider_status
 from ..providers.transactions import Transaction, TransactionSearchParams
 
 
-def fetch_transactions_for_case(case: AuctionCase, *, months: int = 3) -> dict:
-    """경매물건 인접 실거래 조회. 반환: {status, provider, items[], note}."""
+def _dedup_key(t: dict) -> str:
+    """실거래 1건의 고유 키(중복 방지)."""
+    parts = [str(t.get(k, "")) for k in
+             ("deal_date", "legal_dong", "building_name", "exclusive_area", "floor", "deal_price")]
+    return "|".join(parts)
+
+
+def upsert_transactions(db: Session, items: list[dict], *, source: str = "MOLIT",
+                        kind: str = "molit_apt_trade", note: str | None = None) -> dict:
+    """실거래 배치를 캐시 테이블에 upsert (dedup). 원본 스냅샷도 raw_ingests에 기록."""
+    db.add(RawIngest(source=source, kind=kind, item_count=len(items),
+                     payload={"sample": items[:3], "count": len(items)}, note=note))
+    created = skipped = 0
+    seen: set[str] = set()
+    for it in items:
+        key = _dedup_key(it)
+        if key in seen:
+            continue
+        seen.add(key)
+        exists = db.scalar(select(MarketTransaction.id).where(MarketTransaction.dedup_key == key))
+        if exists:
+            skipped += 1
+            continue
+        db.add(MarketTransaction(
+            dedup_key=key,
+            sigungu=it.get("sigungu"), legal_dong_code=it.get("legal_dong_code"),
+            legal_dong=it.get("legal_dong"), road_name=it.get("road_name"),
+            building_name=it.get("building_name"), building_number=it.get("building_number"),
+            address=it.get("address"), property_type=it.get("property_type"),
+            exclusive_area=it.get("exclusive_area"), floor=it.get("floor"),
+            build_year=it.get("build_year"), deal_price=it.get("deal_price"),
+            deal_date=_parse_date(it.get("deal_date")), deal_type=it.get("deal_type"),
+            canceled=bool(it.get("canceled", False)),
+            source=source, source_url=it.get("source_url"),
+        ))
+        created += 1
+    db.commit()
+    return {"received": len(items), "created": created, "skipped": skipped}
+
+
+def _parse_date(v):
+    if not v:
+        return None
+    if isinstance(v, _date):
+        return v
+    try:
+        y, m, d = str(v)[:10].split("-")
+        return _date(int(y), int(m), int(d))
+    except (ValueError, AttributeError):
+        return None
+
+
+def _transactions_from_cache(db: Session, case: AuctionCase) -> list[Transaction]:
+    """market_transactions 캐시에서 물건 인근 실거래 조회 (외부 API 호출 없이)."""
+    lawd = (case.legal_dong_code or "")[:5]
+    if not lawd:
+        return []
+    stmt = select(MarketTransaction).where(
+        MarketTransaction.legal_dong_code.like(f"{lawd}%"),
+        MarketTransaction.canceled.is_(False),
+    )
+    if case.eupmyeondong:
+        stmt = stmt.where(MarketTransaction.legal_dong == case.eupmyeondong)
+    area = float(case.property_.exclusive_area) if case.property_ and case.property_.exclusive_area else None
+    rows = db.scalars(stmt.order_by(MarketTransaction.deal_date.desc()).limit(300)).all()
+    out = []
+    for r in rows:
+        if area and r.exclusive_area and not (area * 0.8 <= float(r.exclusive_area) <= area * 1.2):
+            continue
+        out.append(Transaction(
+            sigungu=r.sigungu, legal_dong=r.legal_dong, road_name=r.road_name,
+            building_name=r.building_name, building_number=r.building_number, address=r.address,
+            property_type=r.property_type,
+            exclusive_area=float(r.exclusive_area) if r.exclusive_area is not None else None,
+            floor=r.floor, build_year=r.build_year, deal_price=r.deal_price,
+            deal_date=r.deal_date, deal_type=r.deal_type, canceled=r.canceled,
+            source=r.source, source_url=r.source_url,
+        ))
+    return out
+
+
+def fetch_transactions_for_case(case: AuctionCase, *, months: int = 3, db: Session | None = None) -> dict:
+    """경매물건 인접 실거래 조회. 캐시(market_transactions) 우선, 없으면 외부 Provider.
+
+    반환: {status, provider, items[], note}.
+    """
+    # 1) 캐시 우선 (GAS가 미리 적재해 둔 실거래) — 외부 호출·콜드스타트 회피
+    if db is not None:
+        cached = _transactions_from_cache(db, case)
+        if cached:
+            return {
+                "status": "OK", "provider": "CACHE(MOLIT)", "provider_state": "READY",
+                "count": len(cached), "items": [t.model_dump() for t in cached],
+                "note": "캐시된 국토부 실거래 (사전 수집)",
+            }
+
     status = transaction_provider_status()
     provider = get_transaction_provider()
 

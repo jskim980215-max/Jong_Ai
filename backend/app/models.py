@@ -287,6 +287,51 @@ class RecommendationProfile(Base):
     alert_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class RawIngest(Base):
+    """수집 원본 스냅샷 (provenance 시작점). 어떤 소스가 언제 무엇을 보냈는지 보관."""
+
+    __tablename__ = "raw_ingests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(64), index=True)   # 예: MOLIT_GAS
+    kind: Mapped[str] = mapped_column(String(64))                 # 예: molit_apt_trade
+    item_count: Mapped[int] = mapped_column(Integer, default=0)
+    payload: Mapped[dict | None] = mapped_column(JSON)           # 원본(정제 전) 스냅샷/요약
+    note: Mapped[str | None] = mapped_column(Text)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class MarketTransaction(Base):
+    """국토부 실거래 캐시. 매 요청마다 외부 API 호출하지 않도록 저장.
+
+    dedup_key(거래 고유 조합)로 중복 방지. 출처·기준일을 항상 라벨링.
+    """
+
+    __tablename__ = "market_transactions"
+    __table_args__ = (UniqueConstraint("dedup_key", name="uq_market_tx_dedup"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    dedup_key: Mapped[str] = mapped_column(String(200), index=True)
+    sigungu: Mapped[str | None] = mapped_column(String(32))        # 지역코드(5자리 등)
+    legal_dong_code: Mapped[str | None] = mapped_column(String(16), index=True)
+    legal_dong: Mapped[str | None] = mapped_column(String(64), index=True)  # 읍면동명
+    road_name: Mapped[str | None] = mapped_column(String(128))
+    building_name: Mapped[str | None] = mapped_column(String(128), index=True)
+    building_number: Mapped[str | None] = mapped_column(String(64))
+    address: Mapped[str | None] = mapped_column(String(256))
+    property_type: Mapped[str | None] = mapped_column(String(32))
+    exclusive_area: Mapped[float | None] = mapped_column(Numeric(12, 4))
+    floor: Mapped[str | None] = mapped_column(String(16))
+    build_year: Mapped[int | None] = mapped_column(Integer)
+    deal_price: Mapped[int | None] = mapped_column(BigInteger)     # 원
+    deal_date: Mapped[date | None] = mapped_column(Date, index=True)
+    deal_type: Mapped[str | None] = mapped_column(String(32))
+    canceled: Mapped[bool] = mapped_column(Boolean, default=False)
+    source: Mapped[str] = mapped_column(String(32), default="MOLIT")
+    source_url: Mapped[str | None] = mapped_column(String(256))
+    collected_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
 class DailyReport(Base):
     """일일 리포트 스냅샷 (하루 1회, 사용자별). '오늘의 추천 경매' 저장·재열람용."""
 

@@ -191,7 +191,7 @@ def transactions(case_id: int, db: Session = Depends(get_db)):
     case = db.get(AuctionCase, case_id)
     if case is None:
         raise HTTPException(404, "물건을 찾을 수 없습니다")
-    return fetch_transactions_for_case(case)
+    return fetch_transactions_for_case(case, db=db)
 
 
 @router.get("/{case_id}/price-comparison")
@@ -200,7 +200,7 @@ def price_comparison_endpoint(case_id: int, db: Session = Depends(get_db)):
     case = db.get(AuctionCase, case_id)
     if case is None:
         raise HTTPException(404, "물건을 찾을 수 없습니다")
-    tx = fetch_transactions_for_case(case)
+    tx = fetch_transactions_for_case(case, db=db)
     return {"comparison": price_comparison(case, tx), "transactions_status": tx["status"]}
 
 

@@ -10,7 +10,8 @@ from ..database import get_db
 from ..ingest import ingest_one, run_collection
 from ..models import AuctionCase, CaseChangeHistory, CollectionLog, User
 from ..providers import available_providers
-from ..schemas import ManualAuctionIn
+from ..schemas import ManualAuctionIn, TransactionBulkIn
+from ..services.market import upsert_transactions
 from ..providers.registry import transaction_provider_status
 from ..security import require_admin
 
@@ -43,6 +44,13 @@ def add_auction(payload: ManualAuctionIn, db: Session = Depends(get_db), _: User
         "verification_status": case.verification_status,
         "message": "등록되었습니다. 상세페이지에서 실거래가·분석이 자동 계산됩니다.",
     }
+
+
+@router.post("/transactions/bulk")
+def add_transactions_bulk(payload: TransactionBulkIn, db: Session = Depends(get_db), _: User = Depends(require_admin)):
+    """실거래 배치 적재(캐시). GAS 수집기가 국토부 공식 API에서 받아 정제 후 전송."""
+    result = upsert_transactions(db, payload.items, source=payload.source, kind=payload.kind, note=payload.note)
+    return result
 
 
 @router.post("/collect")
