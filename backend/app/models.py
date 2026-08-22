@@ -285,3 +285,19 @@ class RecommendationProfile(Base):
     min_exclusive_area: Mapped[float | None] = mapped_column(Numeric(12, 2))
     max_exclusive_area: Mapped[float | None] = mapped_column(Numeric(12, 2))
     alert_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class DailyReport(Base):
+    """일일 리포트 스냅샷 (하루 1회, 사용자별). '오늘의 추천 경매' 저장·재열람용."""
+
+    __tablename__ = "daily_reports"
+    __table_args__ = (
+        UniqueConstraint("user_id", "report_date", name="uq_user_report_date"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, index=True)
+    report_date: Mapped[date] = mapped_column(Date, index=True)
+    generated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    summary: Mapped[dict | None] = mapped_column(JSON)   # 요약 카운트/지표
+    items: Mapped[list | None] = mapped_column(JSON)     # 오늘의 추천 물건 목록

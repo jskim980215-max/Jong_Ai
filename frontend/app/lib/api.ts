@@ -28,4 +28,25 @@ export const searchAuctions = (qs = "") => api<CaseSummary[]>(`/auctions${qs}`);
 export const getCase = (id: number) => api<any>(`/auctions/${id}`);
 export const getTransactions = (id: number) => api<any>(`/auctions/${id}/transactions`);
 export const getPriceComparison = (id: number) => api<any>(`/auctions/${id}/price-comparison`);
+
+async function authApi<T>(path: string, token: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    ...init,
+    headers: { ...(init?.headers || {}), Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`API ${res.status}`);
+  return res.json();
+}
+
+export const login = async (email: string, password: string): Promise<string> => {
+  const body = new URLSearchParams({ username: email, password });
+  const res = await fetch(`/api/auth/login`, { method: "POST", body });
+  if (!res.ok) throw new Error("로그인 실패");
+  return (await res.json()).access_token as string;
+};
+
+export const getDailyReport = (token: string) => authApi<any>(`/reports/daily`, token);
+export const refreshDailyReport = (token: string) =>
+  authApi<any>(`/reports/daily/refresh`, token, { method: "POST" });
 export { won };

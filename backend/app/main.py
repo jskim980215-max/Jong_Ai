@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .database import init_db
-from .routers import admin, auctions, auth, recommend, watchlist
+from .routers import admin, auctions, auth, recommend, reports, watchlist
 
 app = FastAPI(
     title="대한민국 법원 경매물건 수집·분석 API",
@@ -27,6 +27,7 @@ app.include_router(auth.router)
 app.include_router(auctions.router)
 app.include_router(watchlist.router)
 app.include_router(recommend.router)
+app.include_router(reports.router)
 app.include_router(admin.router)
 
 

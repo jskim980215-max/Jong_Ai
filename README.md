@@ -44,6 +44,13 @@ pytest                         # 전체 44 tests
 운영 DB는 PostgreSQL: `.env`에 `DATABASE_URL=postgresql+psycopg2://...` 설정(미설정 시 SQLite 폴백).
 스키마 변경은 **Alembic**으로 관리: `alembic revision --autogenerate -m "..."` → `alembic upgrade head`.
 
+### 일일 리포트 (오늘의 추천 경매)
+- 프론트 `/report` 화면(상단 네비 '일일 리포트') — 로그인 후 **오늘의 추천 경매**를 표로 확인.
+- API: `GET /api/reports/daily`(없으면 생성·하루 1회 멱등), `POST /api/reports/daily/refresh`,
+  `GET /api/reports/daily/history`. 프로필 설정 시 조건 기반 추천, 없으면 투자점수 상위.
+- 자동화: `services/daily_report.generate_for_all_users(db)` 를 스케줄러(cron/Celery)로 매일 호출하면
+  전 사용자 리포트를 미리 생성. (미연동 시에도 화면 열 때 당일 1회 생성됨)
+
 ### 실거래가(국토교통부) 연동
 `.env`에 `MOLIT_API_KEY`(공공데이터포털 발급) 설정 시 `MolitTransactionProvider`가 활성화된다.
 미설정 시 실거래/가격비교는 `PENDING_EXTERNAL_APPROVAL` 상태로 안전하게 빈값 처리된다.
